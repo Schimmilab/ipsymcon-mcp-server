@@ -26,7 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from . import skills
 from .client import IPSClient, IPSConfigError, IPSError
-from .config import instance_write_enabled, make_client
+from .config import instance_config_export_enabled, instance_write_enabled, make_client
 
 # Load .env from the project root if present, so credentials are available when the
 # server is launched as an MCP subprocess regardless of the working directory.
@@ -92,6 +92,29 @@ def _write_enabled(instance: str | None = None) -> bool:
         return False
     per_instance = instance_write_enabled(instance)
     return True if per_instance is None else per_instance
+
+
+def _config_export_enabled(instance: str | None = None) -> bool:
+    """May ``ips_export_subtree`` hand out instance configurations for *this* instance?
+
+    ⚠️ **Why an operator switch (security audit 2026-12-02).** ``include_configuration`` is a
+    tool argument — the model sets it. A default the model can flip is a convenience, not a
+    control: prompt-injected content could make the model ask for every configuration block
+    (integration passwords and keys) through a tool marked read-only, which clients may
+    auto-approve. The decision therefore belongs to the operator: ``IPS_ALLOW_CONFIG_EXPORT``
+    (process-wide) **and** the per-instance ``allow_config_export`` (can only take it away),
+    exactly like the write gate.
+    """
+    if os.environ.get("IPS_ALLOW_CONFIG_EXPORT", "").strip().lower() not in {"1", "true", "yes", "on"}:
+        return False
+    per_instance = instance_config_export_enabled(instance)
+    return True if per_instance is None else per_instance
+
+
+CONFIG_EXPORT_DISABLED = (
+    "disabled by operator — set IPS_ALLOW_CONFIG_EXPORT=true (and do not set "
+    "allow_config_export: false on this instance) to export configurations"
+)
 
 
 def _client(instance: str | None = None) -> IPSClient:
@@ -251,8 +274,8 @@ class ExportSubtreeInput(_Base):
         description=(
             "Include each instance's IPS_GetConfiguration block. OFF by default: those blocks "
             "regularly carry integration credentials (router, cloud and hub passwords/keys). "
-            "Only turn this on for an actual backup/restore, and be aware the values then enter "
-            "the model context."
+            "Only honoured when the operator has set IPS_ALLOW_CONFIG_EXPORT=true; otherwise "
+            "the blocks stay omitted and each instance node says why."
         ),
     )
 
@@ -514,7 +537,8 @@ async def ips_get_object_tree(params: GetObjectTreeInput) -> str:
 
 
 async def _export_node(
-    client: IPSClient, oid: int, depth: int, max_depth: int, include_configuration: bool = False
+    client: IPSClient, oid: int, depth: int, max_depth: int, include_configuration: bool = False,
+    omitted_reason: str = "set include_configuration=true to export it",
 ) -> dict[str, Any]:
     """Recursively serialize a node with the type-specific detail needed to recreate it."""
     obj = await client.call("IPS_GetObject", [oid])
@@ -542,7 +566,7 @@ async def _export_node(
         if include_configuration:
             node["configuration"] = await client.call("IPS_GetConfiguration", [oid])
         else:
-            node["configuration_omitted"] = "set include_configuration=true to export it"
+            node["configuration_omitted"] = omitted_reason
     elif otype == 6:  # Link
         link = await client.call("IPS_GetLink", [oid])
         link = link if isinstance(link, dict) else {}
@@ -550,7 +574,7 @@ async def _export_node(
     if depth < max_depth:
         child_ids = await client.call("IPS_GetChildrenIDs", [oid])
         children = [
-            await _export_node(client, cid, depth + 1, max_depth, include_configuration)
+            await _export_node(client, cid, depth + 1, max_depth, include_configuration, omitted_reason)
             for cid in (child_ids or [])
         ]
         if children:
@@ -568,14 +592,19 @@ async def ips_export_subtree(params: ExportSubtreeInput) -> str:
 
     Like ips_get_object_tree but carries the detail needed to recreate each node:
     variables (type, profile, value), scripts (content), events (IPS_GetEvent), instances
-    (module_id + configuration) and links (target_id). The restore/adaptation side
+    (module_id; configuration only with include_configuration=true AND the operator switch
+    IPS_ALLOW_CONFIG_EXPORT) and links (target_id). Script content and variable values are
+    returned unredacted — hard-coded passwords in scripts do enter the model context. The restore/adaptation side
     (recreating objects + remapping IDs to a target system) is an agentic workflow, not part
     of this read-only export. Returns the nested JSON rooted at root_id.
     """
     try:
+        allowed = _config_export_enabled(params.instance)
+        include = params.include_configuration and allowed
+        reason = (CONFIG_EXPORT_DISABLED if params.include_configuration and not allowed
+                  else "set include_configuration=true to export it")
         tree = await _export_node(
-            _client(params.instance), params.root_id, 0, params.max_depth,
-            params.include_configuration,
+            _client(params.instance), params.root_id, 0, params.max_depth, include, reason,
         )
         return _dumps(tree)
     except Exception as e:  # noqa: BLE001

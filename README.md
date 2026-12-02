@@ -58,6 +58,7 @@ installierbar ist — steht auf der Roadmap.)
 | `IPS_USER` / `IPS_PASSWORD` | Basic-Auth-Zugangsdaten (leer, falls keine Auth) |
 | `IPS_ENABLE_WRITE` | `false` (Default) = nur lesen · `true` = Schreib-/Dev-Tools aktiv |
 | `IPS_INSTANCES_FILE` | optional: Pfad zu einer YAML mit **mehreren benannten Instanzen** (s. u.) |
+| `IPS_ALLOW_CONFIG_EXPORT` | `false` (Default) · `true` = `ips_export_subtree` darf Instanz-Konfigurationen herausgeben, wenn das Modell `include_configuration=true` anfordert |
 
 > ⚠️ **`https://` verwenden, sobald `IPS_USER`/`IPS_PASSWORD` gesetzt sind.** Basic Auth überträgt
 > Benutzer und Passwort nur base64-kodiert — über `http://` liest sie jeder mit, der im selben Netz
@@ -70,14 +71,31 @@ installierbar ist — steht auf der Roadmap.)
 > Instanz ein `enable_write: true|false` tragen. **Beide Tore müssen zustimmen** — die Env-Variable
 > *und* das Instanz-Flag. `enable_write: true` erlaubt nie etwas allein; `enable_write: false`
 > **entzieht** Schreibrechte aber auch bei gesetzter Env-Variable. Damit ist die Empfehlung, nur
-> gegen eine Testinstanz freizuschalten, erstmals umsetzbar: Migrationsziel offen, bewohntes Haus
-> dicht. Ohne Angabe erbt eine Instanz die Env-Variable — bestehende Setups laufen unverändert.
+> gegen eine Testinstanz freizuschalten, umsetzbar: **dieser Server** schreibt nie an eine Instanz
+> mit `enable_write: false`. Ohne Angabe erbt eine Instanz die Env-Variable — bestehende Setups
+> laufen unverändert.
 >
-> ⚠️ **`ips_export_subtree` exportiert Instanz-Konfigurationen nur noch auf ausdrückliche
-> Anforderung** (`include_configuration=true`, Default aus). Diese Blöcke tragen regelmäßig
-> Zugangsdaten von Integrationen (FritzBox, Hue, Cloud-Keys) — sie aus einem als *read-only*
-> markierten Werkzeug herauszugeben machte aus reinem Lesen einen Abfluss von Zugangsdaten in den
-> Modellkontext.
+> ⚠️ **Was das Instanz-Flag nicht leistet.** Es begrenzt nur, wohin *dieser MCP-Server* Schreibbefehle
+> schickt. Eine offene Instanz führt beliebiges PHP aus (`ips_create_script` + `ips_run_script`,
+> `ips_call`), und dieses PHP kann über das Netz die JSON-RPC-API jeder anderen erreichbaren Instanz
+> ansprechen — auch die gesperrte. Wer ein Migrationsziel öffnet, während das bewohnte Haus im selben
+> Netz läuft: die Haus-API mit Zugangsdaten schützen, die auf dem Ziel nicht liegen, oder die Instanzen
+> netzseitig trennen. (Security-Audit 2026-12-02)
+>
+> ⚠️ **`ips_export_subtree` exportiert Instanz-Konfigurationen nur, wenn der Betreiber es erlaubt.**
+> Diese Blöcke tragen regelmäßig Zugangsdaten von Integrationen (FritzBox, Hue, Cloud-Keys). Bis
+> 2026-12-02 hing das allein an `include_configuration` — einem Tool-Argument, das **das Modell
+> selbst setzt**. Ein Default, den das Modell umlegen kann, ist Komfort, kein Schutz: eingeschleuster
+> Text im Kontext genügt, und das Werkzeug ist als *read-only* markiert, wird also von manchen Clients
+> ohne Rückfrage ausgeführt. Jetzt braucht es zusätzlich `IPS_ALLOW_CONFIG_EXPORT=true`;
+> `allow_config_export: false` an einer Instanz entzieht es wieder (wie beim Write-Gate). Ohne
+> Erlaubnis bleibt der Block weg, und der Knoten sagt, warum.
+>
+> ⚠️ **Skriptinhalte und Variablenwerte gehen ungefiltert ins Modell.** `ips_get_script_content`,
+> `ips_get_value` & Co. und der Export liefern PHP-Quelltext und String-Variablen so, wie sie in
+> IP-Symcon stehen. Ein Passwort, das fest in einem Skript steht (z. B. ein Transferskript für die
+> Migration), landet damit im Modellkontext und in den Client-Logs. Zugangsdaten deshalb nicht in
+> Skripte schreiben, sondern in Instanz-Konfigurationen oder Variablen, die man nicht abfragt.
 
 > ⚠️ **`IPS_ENABLE_WRITE=true` ist mehr als „Variablen setzen".** Damit sind auch `ips_create_script`,
 > `ips_run_script` und `ips_call` offen — das ist **Codeausführung auf dem IP-Symcon-Server** mit dessen
