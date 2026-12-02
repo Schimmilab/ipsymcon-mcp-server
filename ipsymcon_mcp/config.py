@@ -79,6 +79,32 @@ def resolve_instance_name(instance: str | None = None) -> str:
     return name
 
 
+def _instance_flag(instance: str | None, key: str) -> bool | None:
+    """Read a boolean per-instance flag from the YAML, or ``None`` if not configured."""
+    instances, _ = _load_instances()
+    try:
+        name = resolve_instance_name(instance)
+    except IPSConfigError:
+        return None
+    cfg = instances.get(name) or {}
+    value = cfg.get(key)
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return value
+    # YAML may hand us a string ("true"/"yes"); anything unrecognised counts as False.
+    return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def instance_config_export_enabled(instance: str | None = None) -> bool | None:
+    """Per-instance ``allow_config_export`` from the YAML, or ``None`` if not configured.
+
+    Same asymmetry as ``enable_write``: it can only take the permission away, never grant it
+    without the process-wide ``IPS_ALLOW_CONFIG_EXPORT``.
+    """
+    return _instance_flag(instance, "allow_config_export")
+
+
 def instance_write_enabled(instance: str | None = None) -> bool | None:
     """Per-instance write permission from the YAML, or ``None`` if not configured.
 
@@ -94,19 +120,7 @@ def instance_write_enabled(instance: str | None = None) -> bool | None:
     forgotten ``instance`` parameter falls back to the default, and the default is
     the house.
     """
-    instances, _ = _load_instances()
-    try:
-        name = resolve_instance_name(instance)
-    except IPSConfigError:
-        return None
-    cfg = instances.get(name) or {}
-    value = cfg.get("enable_write")
-    if value is None:
-        return None
-    if isinstance(value, bool):
-        return value
-    # YAML may hand us a string ("true"/"yes"); anything unrecognised counts as False.
-    return str(value).strip().lower() in {"1", "true", "yes", "on"}
+    return _instance_flag(instance, "enable_write")
 
 
 def make_client(instance: str | None = None) -> IPSClient:

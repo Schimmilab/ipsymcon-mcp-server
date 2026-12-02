@@ -33,6 +33,7 @@ instances:
     user: ""           # IP-Symcon user (leave empty if the installation has no auth)
     password: ""
     enable_write: false  # the lived-in house: never written to, even with IPS_ENABLE_WRITE=true
+    allow_config_export: false  # never export its integration credentials, even with IPS_ALLOW_CONFIG_EXPORT=true
   linux:               # e.g. a migration target
     url: https://192.168.1.20:3777/api/
     enable_write: true   # writes allowed here - but only while IPS_ENABLE_WRITE is also set
