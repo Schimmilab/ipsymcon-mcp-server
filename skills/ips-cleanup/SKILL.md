@@ -2,6 +2,7 @@
 name: ips-cleanup
 description: >-
   Audit and clean up an IP-Symcon system — recurring errors, red logs, instances in error state, dead objects. Triggers: "Fehler-Audit", "rote Logs", "tote Instanzen entfernen", "IPS-Health-Check".
+effort: high
 ---
 
 # IP-Symcon cleanup & error review

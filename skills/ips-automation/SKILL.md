@@ -2,6 +2,7 @@
 name: ips-automation
 description: >-
   Design and build a NEW IP-Symcon automation: thresholds, state transitions, adjustable settings, verification. Triggers: "Automation bauen", "Zeitschaltung", "Schwellwert", "Standby abschalten".
+effort: high
 ---
 
 # IP-Symcon — designing an automation

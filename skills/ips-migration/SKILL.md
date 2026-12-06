@@ -2,6 +2,7 @@
 name: ips-migration
 description: >-
   Migrate an IP-Symcon object subtree between instances, or verify such a migration. Triggers: "IPS umziehen", "IP-Symcon auf neuen Rechner", "Subtree auf andere Instanz", "Config migrieren".
+effort: high
 ---
 
 # IP-Symcon subtree migration

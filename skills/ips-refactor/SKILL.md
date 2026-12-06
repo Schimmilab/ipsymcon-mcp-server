@@ -2,6 +2,7 @@
 name: ips-refactor
 description: >-
   Restructure WORKING IP-Symcon parts without changing behaviour — duplicates, renaming, grouping, extracting constants. Not ips-cleanup (that removes dead things). Triggers: "Struktur sortieren".
+effort: high
 ---
 
 # IP-Symcon — refactoring
